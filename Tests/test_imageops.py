@@ -630,6 +630,28 @@ def test_exif_transpose_in_place() -> None:
         assert_image_equal(im, expected)
 
 
+@pytest.mark.parametrize("orientation", (1, 6))
+def test_exif_transpose_deleted_tag(orientation: int) -> None:
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    exif[ExifTags.Base.Artist] = "Example"
+
+    im = Image.new("RGB", (4, 2))
+    im.info["exif"] = exif.tobytes()
+    del im.getexif()[ExifTags.Base.Artist]
+
+    transposed_im = ImageOps.exif_transpose(im)
+    assert ExifTags.Base.Artist not in transposed_im.getexif()
+    if orientation == 1:
+        assert transposed_im.getexif()[ExifTags.Base.Orientation] == 1
+    else:
+        assert ExifTags.Base.Orientation not in transposed_im.getexif()
+
+    # The original image is unchanged
+    assert im.getexif()[ExifTags.Base.Orientation] == orientation
+    assert ExifTags.Base.Artist not in im.getexif()
+
+
 def test_autocontrast_unsupported_mode() -> None:
     im = Image.new("RGBA", (1, 1))
     with pytest.raises(OSError):

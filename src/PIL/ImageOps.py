@@ -891,12 +891,25 @@ def exif_transpose(image: Image.Image, *, in_place: bool = False) -> Image.Image
         7: Image.Transpose.TRANSVERSE,
         8: Image.Transpose.ROTATE_90,
     }.get(orientation)
+
+    def update_exif_info(exif_image: Image.Image) -> None:
+        # Carry over any changes made through getexif(), rather than
+        # re-reading the original EXIF data from the copy's info
+        if "exif" in exif_image.info:
+            exif_image.info["exif"] = image_exif.tobytes()
+        elif "Raw profile type exif" in exif_image.info:
+            data = image_exif.tobytes()
+            exif_image.info["Raw profile type exif"] = (
+                f"\nexif\n{len(data):8}\n{data.hex()}\n"
+            )
+
     if method is not None:
         if in_place:
             image.im = image.im.transpose(method)
             image._size = image.im.size
         else:
             transposed_image = image.transpose(method)
+            update_exif_info(transposed_image)
         exif_image = image if in_place else transposed_image
 
         exif = exif_image.getexif()
@@ -924,5 +937,7 @@ def exif_transpose(image: Image.Image, *, in_place: bool = False) -> Image.Image
         if not in_place:
             return transposed_image
     elif not in_place:
-        return image.copy()
+        copied_image = image.copy()
+        update_exif_info(copied_image)
+        return copied_image
     return None

@@ -333,3 +333,10 @@ Semi-transparent text on RGB images
 When drawing text on an RGB image in ``RGBA`` mode, the alpha of the ``fill``
 color was ignored and the text was drawn fully opaque. The text is now blended
 according to the alpha.
+
+ImageOps.exif_transpose() EXIF changes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+:py:meth:`~PIL.ImageOps.exif_transpose` now preserves changes made through
+:py:meth:`~PIL.Image.Image.getexif` when returning a new image. Previously, a tag
+deleted from the original image could reappear in the transposed image.
