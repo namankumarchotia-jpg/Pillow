@@ -258,6 +258,26 @@ class TestImage:
             assert im.readonly
             im.save(temp_file)
 
+    @pytest.mark.parametrize("extension", ("gif", "tiff", "png"))
+    def test_save_all_over_own_file(
+        self, tmp_path: Path, extension: str
+    ) -> None:
+        temp_file = tmp_path / f"temp.{extension}"
+        frames = [
+            Image.new("RGB", (20, 10), (i * 50, 10, 20)) for i in range(4)
+        ]
+        frames[0].save(temp_file, save_all=True, append_images=frames[1:])
+
+        with Image.open(temp_file) as im:
+            assert im.n_frames == 4
+            im.save(temp_file, save_all=True)
+
+        with Image.open(temp_file) as im:
+            assert im.n_frames == 4
+            for i in range(4):
+                im.seek(i)
+                assert im.convert("RGB").getpixel((0, 0)) == (i * 50, 10, 20)
+
     def test_save_without_changing_readonly(self, tmp_path: Path) -> None:
         temp_file = tmp_path / "temp.bmp"
 

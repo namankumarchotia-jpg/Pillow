@@ -45,6 +45,7 @@ import os
 import re
 import struct
 import sys
+import tempfile
 import warnings
 from collections.abc import MutableMapping
 from enum import IntEnum
@@ -2752,9 +2753,13 @@ class Image:
         from . import ImageFile
 
         # may mutate self!
-        if isinstance(self, ImageFile.ImageFile) and os.path.abspath(
-            filename
-        ) == os.path.abspath(self.filename):
+        same_file = (
+            isinstance(self, ImageFile.ImageFile)
+            and bool(filename)
+            and bool(self.filename)
+            and os.path.abspath(filename) == os.path.abspath(self.filename)
+        )
+        if same_file:
             self._ensure_mutable()
         else:
             self.load()
@@ -2773,9 +2778,23 @@ class Image:
             save_handler = SAVE[format.upper()]
 
         created = False
+        temporary_file: str | bytes | None = None
         if open_fp:
             created = not os.path.exists(filename)
-            if params.get("append", False):
+            if (
+                same_file
+                and save_all
+                and not params.get("append", False)
+                and getattr(self, "n_frames", 1) > 1
+            ):
+                # Saving all frames over the file they are being read from
+                # would truncate it before the later frames are loaded.
+                # Write to a temporary file instead, and replace the
+                # original file once saving has finished.
+                directory = os.path.dirname(os.path.abspath(filename))
+                fd, temporary_file = tempfile.mkstemp(dir=directory)
+                fp = os.fdopen(fd, "w+b")
+            elif params.get("append", False):
                 # Open also for reading ("+"), because TIFF save_all
                 # writer needs to go back and edit the written data.
                 fp = builtins.open(filename, "r+b")
@@ -2793,7 +2812,12 @@ class Image:
         except Exception:
             if open_fp:
                 fp.close()
-            if created:
+            if temporary_file is not None:
+                try:
+                    os.remove(temporary_file)
+                except PermissionError:
+                    pass
+            elif created:
                 try:
                     os.remove(filename)
                 except PermissionError:
@@ -2803,6 +2827,18 @@ class Image:
             self.encoderinfo = encoderinfo
         if open_fp:
             fp.close()
+        if temporary_file is not None:
+            try:
+                os.chmod(temporary_file, os.stat(filename).st_mode)
+            except OSError:
+                pass
+            if getattr(self, "map", None) is not None:
+                self.map.close()
+                self.map = None
+            if isinstance(self, ImageFile.ImageFile):
+                self._close_fp()
+                self.fp = None
+            os.replace(temporary_file, filename)
 
     def _attach_default_encoderinfo(self, im: Image) -> dict[str, Any]:
         encoderinfo = getattr(self, "encoderinfo", {})
